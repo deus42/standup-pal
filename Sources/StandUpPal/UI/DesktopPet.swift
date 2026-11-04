@@ -5,12 +5,15 @@ import SwiftUI
 /// (in pyjamas after work), sleeps in its bed after bedtime and hops when it's time to
 /// stand up. Pick it up and drag it around, toss it (it bounces, and gets dizzy if you
 /// overdo it), double-click for a flip, or stroke it with the cursor. Its eyes follow
-/// the cursor.
+/// the cursor. It steps aside while a full-screen video or app covers its screen.
 @MainActor
 final class DesktopPetController {
     private let model = DesktopPetModel()
     private var panel: NSPanel?
     private var timer: Timer?
+    /// Checks every second whether something full screen covers the pet.
+    private var watcher: Timer?
+    private var covered = false
     private var fast = false
     private var last = Date()
     private let size = CGSize(width: 104, height: 104)
@@ -35,7 +38,13 @@ final class DesktopPetController {
             }
         }
         center.addObserver(forName: NSWorkspace.screensDidWakeNotification, object: nil, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { if self?.panel != nil { self?.startTimer(fast: false) } }
+            MainActor.assumeIsolated { if let self, self.panel != nil, !self.covered { self.startTimer(fast: false) } }
+        }
+        // A full-screen app gets its own Space, and the pet joins every Space.
+        for name in [NSWorkspace.activeSpaceDidChangeNotification, NSWorkspace.didActivateApplicationNotification] {
+            center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.checkCovered() }
+            }
         }
     }
 
@@ -70,13 +79,64 @@ final class DesktopPetController {
         panel.orderFrontRegardless()
         self.panel = panel
         startTimer(fast: false)
+        let watcher = Timer(timeInterval: 1, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.checkCovered() }
+        }
+        RunLoop.main.add(watcher, forMode: .common)
+        self.watcher = watcher
+        checkCovered()
     }
 
     private func hide() {
         timer?.invalidate()
         timer = nil
+        watcher?.invalidate()
+        watcher = nil
+        covered = false
         panel?.orderOut(nil)
         panel = nil
+    }
+
+    /// Hides the pet while another app's window fills its screen and brings it back after.
+    private func checkCovered() {
+        guard let panel, !model.held else { return }
+        let screen = screen(containing: CGPoint(x: panel.frame.midX, y: panel.frame.midY))
+        let full = Self.fullScreenWindow(on: screen)
+        guard full != covered else { return }
+        covered = full
+        if full {
+            timer?.invalidate()
+            timer = nil
+            panel.orderOut(nil)
+        } else {
+            panel.orderFrontRegardless()
+            startTimer(fast: false)
+        }
+    }
+
+    private static func fullScreenWindow(on screen: NSScreen) -> Bool {
+        guard let windows = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID)
+                as? [[String: Any]],
+              let primary = NSScreen.screens.first else { return false }
+        let me = Int(ProcessInfo.processInfo.processIdentifier)
+        return windows.contains { info in
+            guard info[kCGWindowLayer as String] as? Int == 0,
+                  info[kCGWindowOwnerPID as String] as? Int != me,
+                  info[kCGWindowAlpha as String] as? Double ?? 1 > 0,
+                  let bounds = info[kCGWindowBounds as String] as? NSDictionary,
+                  let rect = CGRect(dictionaryRepresentation: bounds) else { return false }
+            // Window bounds start at the top left of the main screen, screens at its bottom left.
+            let window = CGRect(x: rect.minX, y: primary.frame.maxY - rect.maxY, width: rect.width, height: rect.height)
+            return covers(window, screen: screen.frame, topInset: screen.safeAreaInsets.top)
+        }
+    }
+
+    /// A full-screen window fills the whole screen, menu bar included. On a notched display
+    /// it stops below the camera housing. Zoomed windows end under the menu bar, so they
+    /// don't count.
+    nonisolated static func covers(_ window: CGRect, screen: CGRect, topInset: CGFloat) -> Bool {
+        let filled = CGRect(x: screen.minX, y: screen.minY, width: screen.width, height: screen.height - topInset)
+        return window.insetBy(dx: -1, dy: -1).contains(filled)
     }
 
     private func startTimer(fast: Bool) {

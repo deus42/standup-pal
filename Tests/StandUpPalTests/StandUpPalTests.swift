@@ -310,3 +310,23 @@ struct PresenceTests {
         #expect(reason == nil || reason == "camera" || reason == "microphone")
     }
 }
+
+@Suite("Desktop pet")
+struct DesktopPetTests {
+    @Test func onlyFullScreenWindowsSendThePetAway() {
+        let screen = CGRect(x: 0, y: 0, width: 2560, height: 1440)
+        let side = CGRect(x: 2560, y: 200, width: 1728, height: 1117)
+        func covers(_ window: CGRect, _ screen: CGRect, notch: CGFloat = 0) -> Bool {
+            DesktopPetController.covers(window, screen: screen, topInset: notch)
+        }
+        #expect(covers(screen, screen))
+        // Zoomed: under the menu bar, above the Dock.
+        #expect(!covers(CGRect(x: 0, y: 131, width: 2560, height: 1279), screen))
+        #expect(!covers(CGRect(x: 0, y: 0, width: 2560, height: 1410), screen))
+        // A notched display shows full-screen windows below the camera housing.
+        #expect(covers(CGRect(x: 2560, y: 200, width: 1728, height: 1085), side, notch: 32))
+        #expect(!covers(CGRect(x: 2560, y: 200, width: 1728, height: 1085), side))
+        // Full screen on the other display leaves this one alone.
+        #expect(!covers(side, screen) && !covers(screen, side))
+    }
+}

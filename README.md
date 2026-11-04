@@ -55,7 +55,7 @@ Blob the gym buddy, Kitty the yoga master, Bear the powerlifter, Penguin the swi
 
 - Seven animated moods: it dozes outside work hours, waves when it's time, sweats through warm-ups, celebrates your wins and sulks (a little) when you skip.
 - **28 two-tone palettes** (body + belly) plus any custom colour. The whole app picks up your pet's colour.
-- **Walking pet:** tick it in Settings › Pet (each Mac decides for itself) and the pet strolls along the top of your Dock. Play with it: drag it around, toss it (it bounces off the screen edges and gets dizzy if you overdo it), double-click for a backflip, or stroke it with the cursor. Its eyes follow the cursor, it hops when it's time to stand up, and after bedtime it sleeps in its own little bed.
+- **Walking pet:** tick it in Settings › Pet (each Mac decides for itself) and the pet strolls along the top of your Dock. Play with it: drag it around, toss it (it bounces off the screen edges and gets dizzy if you overdo it), double-click for a backflip, or stroke it with the cursor. Its eyes follow the cursor, it hops when it's time to stand up, and after bedtime it sleeps in its own little bed. It steps aside while a video or app is full screen.
 - Don't want a pet? Untick **Pet** for a clean SF Symbol and the same reminders.
 
 <details>
@@ -179,7 +179,7 @@ Sources/StandUpPal/
 
 ```bash
 swift build          # debug build
-scripts/test.sh      # 65 tests: scheduling, live ticks, flows, persistence, routines, languages, palettes, gear, sync, updates, programs, habits, voices
+scripts/test.sh      # 66 tests: scheduling, live ticks, flows, persistence, routines, languages, palettes, gear, sync, updates, programs, habits, voices, desktop pet
 ```
 
 Handy flags for the built binary:
