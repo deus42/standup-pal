@@ -48,6 +48,9 @@ final class AppStore: ObservableObject {
     @Published var toast: Toast?
     @Published var talkNonce = 0
     @Published var showWelcome = false
+    /// What the pet said on its own lately, echoed in the popover for a while.
+    @Published var said: String?
+    @Published var saidUntil: Date = .distantPast
 
     private var saveWork: DispatchWorkItem?
     private static let isSnapshotRun = CommandLine.arguments.contains("--snapshot")
@@ -153,6 +156,11 @@ final class AppStore: ObservableObject {
         reaction = mood
         reactionUntil = Date().addingTimeInterval(seconds)
         talkNonce += 1
+    }
+
+    func remember(said text: String) {
+        said = text
+        saidUntil = Date().addingTimeInterval(120)
     }
 
     func adjustHappiness(_ delta: Double) {

@@ -16,6 +16,7 @@ final class AppActions {
     var showWeekly: () -> Void = {}
     var previewEyeBreak: () -> Void = {}
     var previewBedtime: () -> Void = {}
+    var previewChat: () -> Void = {}
 }
 
 struct PopoverView: View {

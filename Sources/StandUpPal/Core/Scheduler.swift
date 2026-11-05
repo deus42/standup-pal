@@ -42,6 +42,8 @@ final class Scheduler: ObservableObject {
     var onWeekly: ((Date) -> Void)?
     /// Time for bed; `again` when you've been sent once already tonight.
     var onBedtime: ((_ again: Bool) -> Void)?
+    /// The pet has something to say. Return false when it can't be shown now, to try again.
+    var onChat: ((ChatLine) -> Bool)?
     /// Pins the part of the day, for snapshots.
     var phaseOverride: DayPhase?
 
@@ -50,6 +52,13 @@ final class Scheduler: ObservableObject {
     private var activeShownAt: Date?
     private var renudged = false
     private var forceShowOnce = false
+
+    // Chatter, kept in memory: a relaunch just starts afresh.
+    private var lastSeen: Date?
+    private var screenRestedAt: Date?
+    private var nextJoke: Date?
+    private var lastChat = Date.distantPast
+    private var lastLineKey: String?
 
     func start() {
         timer?.invalidate()
@@ -81,8 +90,9 @@ final class Scheduler: ObservableObject {
             }
             guard now.timeIntervalSince(occ.due) <= Self.graceSeconds, !paused else { continue }
             if occ.isStandup, store.settings.smartAway, Presence.idleSeconds() >= Self.awaySeconds {
-                // Already away from the desk: that's a stand-up in spirit.
-                store.updateToday { $0.away += 1 }
+                // Already away from the desk: that's a stand-up in spirit (outside working
+                // hours the Mac may simply be on with nobody around).
+                if isWorkingTime(occ.due) { store.updateToday { $0.away += 1 } }
                 continue
             }
             enqueue(occ)
@@ -99,6 +109,7 @@ final class Scheduler: ObservableObject {
         refreshUpcoming(now)
         checkWeekly(now)
         checkBedtime(now, paused: paused)
+        checkChat(now, paused: paused)
 
         if let toast = store.toast, toast.expires < now { store.toast = nil }
         if store.reaction != nil, store.reactionUntil < now { store.reaction = nil }
@@ -148,6 +159,38 @@ final class Scheduler: ObservableObject {
         let again = last.map { now.timeIntervalSince($0) < 12 * 3600 } ?? false
         store.runtime.bedtimeNudgedAt = now
         onBedtime?(again)
+    }
+
+    /// The screen went to sleep or locked, or the Mac did: whoever comes back was away.
+    func screenRested(at date: Date = Date()) {
+        screenRestedAt = date
+    }
+
+    /// Hello, welcome back, lunch, goodbye and the odd joke, while you're at the Mac.
+    private func checkChat(_ now: Date, paused: Bool) {
+        let present = Presence.idleSeconds() < 60
+        let seen = lastSeen
+        if present { lastSeen = now }
+        let s = store.settings
+        guard s.petChats, present, !paused, active == nil, queue.isEmpty, !isWarmUpRunning, phaseOverride == nil,
+              now.timeIntervalSince(lastChat) >= PetChat.minGap else { return }
+        if nextJoke == nil { nextJoke = now.addingTimeInterval(.random(in: PetChat.jokeGap)) }
+        let rested = seen.flatMap { seen in screenRestedAt.map { $0 > seen } } ?? false
+        guard let moment = PetChat.due(now: now, phase: dayPhase(at: now), settings: s, runtime: store.runtime,
+                                       awaySince: rested ? seen : nil, nextJoke: nextJoke) else { return }
+        if s.holdDuringCalls, Presence.callReason() != nil { return }
+        let lines = PetChat.lines(for: moment, at: now, settings: s)
+        guard let line = lines.filter({ $0.key != lastLineKey }).randomElement() ?? lines.first,
+              onChat?(line) == true else { return }
+        switch moment {
+        case .hello: store.runtime.chatHelloAt = now
+        case .lunch: store.runtime.chatLunchDay = Clock.dayKey(now)
+        case .goodbye: store.runtime.chatGoodbyeDay = Clock.dayKey(now)
+        case .back, .joke: break
+        }
+        lastChat = now
+        lastLineKey = line.key
+        nextJoke = now.addingTimeInterval(.random(in: PetChat.jokeGap))
     }
 
     /// "Off to bed" on the bedtime card.
@@ -382,11 +425,21 @@ final class Scheduler: ObservableObject {
         return m >= s.workStartMinute && m < s.workEndMinute
     }
 
+    /// Working hours, or the whole day when reminders run whenever the Mac is on.
+    nonisolated static func reminderWindow(_ s: AppSettings) -> Range<Int>? {
+        if s.remindAlways { return 0..<24 * 60 }
+        return s.workEndMinute > s.workStartMinute ? s.workStartMinute..<s.workEndMinute : nil
+    }
+
+    nonisolated static func remindsOn(weekday: Int, _ s: AppSettings) -> Bool {
+        s.remindAlways || s.workDays.contains(weekday)
+    }
+
     /// Stand-ups land `leadMinutes` before each clock-aligned slot ends (e.g. :55 every hour).
     static func standupMinutes(_ s: AppSettings) -> [Int] {
         let interval = max(15, s.intervalMinutes)
-        guard s.workEndMinute > s.workStartMinute else { return [] }
-        return (s.workStartMinute..<s.workEndMinute).filter { m in
+        guard let window = reminderWindow(s) else { return [] }
+        return window.filter { m in
             let inLunch = s.lunchEnabled && m >= s.lunchStartMinute && m < s.lunchEndMinute
             return (m + s.leadMinutes) % interval == 0 && !inLunch
         }
@@ -397,8 +450,8 @@ final class Scheduler: ObservableObject {
     static func eyeBreakMinutes(_ s: AppSettings) -> [Int] {
         let step = max(15, s.eyeBreakMinutes)
         let standups = standupMinutes(s)
-        guard s.workEndMinute > s.workStartMinute else { return [] }
-        return (s.workStartMinute + 1..<s.workEndMinute).filter { m in
+        guard let window = reminderWindow(s) else { return [] }
+        return (window.lowerBound + 1..<window.upperBound).filter { m in
             let inLunch = s.lunchEnabled && m >= s.lunchStartMinute && m < s.lunchEndMinute
             return m % step == 0 && !inLunch && !standups.contains { abs($0 - m) <= 5 }
         }
@@ -409,13 +462,13 @@ final class Scheduler: ObservableObject {
         let key = Clock.dayKey(day)
         let weekday = Clock.weekday(day)
         var list: [Occurrence] = []
-        if s.workDays.contains(weekday) {
+        if Self.remindsOn(weekday: weekday, s) {
             for m in Self.standupMinutes(s) {
                 let date = Clock.date(on: day, minute: m)
                 list.append(Occurrence(id: "standup@\(key)T\(m)", kind: .standup, scheduled: date, due: date))
             }
         }
-        if s.eyeBreaksEnabled, s.workDays.contains(weekday) {
+        if s.eyeBreaksEnabled, Self.remindsOn(weekday: weekday, s) {
             for m in Self.eyeBreakMinutes(s) {
                 let date = Clock.date(on: day, minute: m)
                 list.append(Occurrence(id: "eyes@\(key)T\(m)", kind: .eyeBreak, scheduled: date, due: date))

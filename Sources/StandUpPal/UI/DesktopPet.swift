@@ -5,7 +5,8 @@ import SwiftUI
 /// (in pyjamas after work), sleeps in its bed after bedtime and hops when it's time to
 /// stand up. Pick it up and drag it around, toss it (it bounces, and gets dizzy if you
 /// overdo it), double-click for a flip, or stroke it with the cursor. Its eyes follow
-/// the cursor. It steps aside while a full-screen video or app covers its screen.
+/// the cursor. It steps aside while a full-screen video or app covers its screen, and
+/// says hello, goodbye and the odd joke in a bubble.
 @MainActor
 final class DesktopPetController {
     private let model = DesktopPetModel()
@@ -14,6 +15,8 @@ final class DesktopPetController {
     /// Checks every second whether something full screen covers the pet.
     private var watcher: Timer?
     private var covered = false
+    private var bubble: NSPanel?
+    private var bubbleHide: DispatchWorkItem?
     private var fast = false
     private var last = Date()
     private let size = CGSize(width: 104, height: 104)
@@ -93,8 +96,64 @@ final class DesktopPetController {
         watcher?.invalidate()
         watcher = nil
         covered = false
+        closeBubble()
         panel?.orderOut(nil)
         panel = nil
+    }
+
+    // MARK: Talking
+
+    /// Says `text` in a bubble above the pet for a few seconds. False when the pet isn't on
+    /// screen: switched off, or out of the way of something full screen.
+    func say(_ text: String) -> Bool {
+        guard panel != nil, !covered else { return false }
+        closeBubble()
+        // Measured at the bubble's widest. Auto Layout sizing would measure the wrapping text
+        // at its narrowest and make the window far too tall, so the view doesn't size it.
+        let size = NSHostingController(rootView: DockBubble(text: text))
+            .sizeThatFits(in: CGSize(width: DockBubble.maxWidth + 16, height: 800))
+        let hosting = NSHostingView(rootView: DockBubble(text: text))
+        hosting.sizingOptions = []
+        hosting.frame = NSRect(origin: .zero, size: size)
+        let bubble = NSPanel(contentRect: NSRect(origin: .zero, size: size),
+                             styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+        bubble.contentView = hosting
+        bubble.isOpaque = false
+        bubble.backgroundColor = .clear
+        bubble.hasShadow = false
+        bubble.ignoresMouseEvents = true
+        bubble.level = .floating
+        bubble.collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle]
+        bubble.hidesOnDeactivate = false
+        bubble.isReleasedWhenClosed = false
+        self.bubble = bubble
+        placeBubble()
+        bubble.alphaValue = 0
+        bubble.orderFrontRegardless()
+        NSAnimationContext.runAnimationGroup { $0.duration = 0.25; bubble.animator().alphaValue = 1 }
+
+        let seconds = DockBubble.seconds(for: text)
+        model.play(.happy, for: seconds)
+        let work = DispatchWorkItem { [weak self] in MainActor.assumeIsolated { self?.closeBubble() } }
+        bubbleHide = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + seconds, execute: work)
+        return true
+    }
+
+    private func placeBubble() {
+        guard let panel, let bubble else { return }
+        let frame = screen(containing: CGPoint(x: panel.frame.midX, y: panel.frame.midY)).visibleFrame
+        let x = min(max(panel.frame.midX - bubble.frame.width / 2, frame.minX), frame.maxX - bubble.frame.width)
+        bubble.setFrameOrigin(NSPoint(x: x, y: panel.frame.minY + 88))
+    }
+
+    private func closeBubble() {
+        bubbleHide?.cancel()
+        bubbleHide = nil
+        guard let bubble else { return }
+        self.bubble = nil
+        NSAnimationContext.runAnimationGroup({ $0.duration = 0.25; bubble.animator().alphaValue = 0 },
+                                             completionHandler: { bubble.orderOut(nil) })
     }
 
     /// Hides the pet while another app's window fills its screen and brings it back after.
@@ -107,6 +166,7 @@ final class DesktopPetController {
         if full {
             timer?.invalidate()
             timer = nil
+            closeBubble()
             panel.orderOut(nil)
         } else {
             panel.orderFrontRegardless()
@@ -114,7 +174,7 @@ final class DesktopPetController {
         }
     }
 
-    private static func fullScreenWindow(on screen: NSScreen) -> Bool {
+    static func fullScreenWindow(on screen: NSScreen) -> Bool {
         guard let windows = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID)
                 as? [[String: Any]],
               let primary = NSScreen.screens.first else { return false }
@@ -299,6 +359,7 @@ final class DesktopPetController {
         if model.motion != motion { model.motion = motion }
 
         panel.setFrameOrigin(NSPoint(x: model.x, y: floorY(frame) + model.height))
+        placeBubble()
         let busy = model.held || model.flying || model.spin != 0 || model.swing != 0
         if busy != fast { startTimer(fast: busy) }
     }
@@ -419,6 +480,23 @@ final class DesktopPetModel: ObservableObject {
         x += (facingLeft ? -1 : 1) * speed * (mood == .sad ? 0.6 : 1) * dt
         if x <= minX { x = minX; facingLeft = false }
         if x >= maxX { x = maxX; facingLeft = true }
+    }
+}
+
+/// The pet's speech bubble over the Dock, with room around it for the shadow.
+struct DockBubble: View {
+    let text: String
+    static let maxWidth: CGFloat = 240
+
+    /// Long enough to read, short enough not to linger.
+    static func seconds(for text: String) -> TimeInterval {
+        min(10, max(5, Double(text.count) * 0.08))
+    }
+
+    var body: some View {
+        SpeechBubble(text: text)
+            .frame(maxWidth: Self.maxWidth)
+            .padding(8)
     }
 }
 

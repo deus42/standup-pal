@@ -43,6 +43,9 @@ enum PetTalk {
                 break
             }
         }
+        if let said = store.said, store.saidUntil > now {
+            return said
+        }
         if scheduler.isPaused(now), let until = store.runtime.pausedUntil {
             let time = Clock.time(until)
             return tr("Taking a break from nagging until \(time). Zzz… 😴", "Не нагадую до \(time). Хр-р… 😴", "Не напоминаю до \(time). Хр-р… 😴")

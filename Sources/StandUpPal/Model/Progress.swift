@@ -88,6 +88,10 @@ struct RuntimeState: Codable, Equatable {
     var weeklyShownKey = ""
     /// When the pet last sent you to bed.
     var bedtimeNudgedAt: Date?
+    /// When the pet last said hello, and the days it last called lunch and said goodbye.
+    var chatHelloAt: Date?
+    var chatLunchDay = ""
+    var chatGoodbyeDay = ""
 }
 
 extension RuntimeState {
@@ -104,6 +108,9 @@ extension RuntimeState {
         achievementsPrimed = c.value(.achievementsPrimed, false)
         weeklyShownKey = c.value(.weeklyShownKey, "")
         bedtimeNudgedAt = c.value(.bedtimeNudgedAt, nil)
+        chatHelloAt = c.value(.chatHelloAt, nil)
+        chatLunchDay = c.value(.chatLunchDay, "")
+        chatGoodbyeDay = c.value(.chatGoodbyeDay, "")
     }
 }
 

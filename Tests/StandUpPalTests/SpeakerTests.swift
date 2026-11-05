@@ -29,7 +29,7 @@ struct SpeakerTests {
         #expect(Speaker.spoken("") == "")
     }
 
-    @Test func ukrainianClipsCoverEveryBuiltInExerciseAndMatchItsName() throws {
+    @Test func ukrainianClipsCoverEveryBuiltInPhraseAndMatchItsText() throws {
         let folder = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
             .deletingLastPathComponent().appendingPathComponent("Resources/Voice/uk")
         struct Manifest: Decodable { let clips: [String: String] }
@@ -43,7 +43,12 @@ struct SpeakerTests {
             #expect(clips[key].map(plain) == text, "\(key)")
             #expect(FileManager.default.fileExists(atPath: folder.appendingPathComponent("\(key).m4a").path), "\(key)")
         }
-        #expect(Set(clips.keys) == Set(expected.keys))
+        // The pet's chatter, said without its emoji.
+        for line in PetChat.all {
+            #expect(clips[line.key].map { Speaker.spoken(plain($0)) } == Speaker.spoken(line.uk), "\(line.key)")
+            #expect(FileManager.default.fileExists(atPath: folder.appendingPathComponent("\(line.key).m4a").path), "\(line.key)")
+        }
+        #expect(Set(clips.keys) == Set(expected.keys).union(PetChat.all.map(\.key)))
     }
 
     @Test func clipsPlayUnlessASystemVoiceWasPicked() throws {

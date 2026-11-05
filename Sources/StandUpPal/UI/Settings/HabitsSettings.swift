@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// Small healthy habits around the stand-ups: eye breaks, the weekly card and the pet's
-/// day (outfits and bedtime).
+/// Small healthy habits around the stand-ups: eye breaks, the weekly card, the pet's
+/// day (outfits and bedtime) and its chatter.
 struct HabitsSettings: View {
     @EnvironmentObject var store: AppStore
     let actions: AppActions
@@ -72,6 +72,26 @@ struct HabitsSettings: View {
                                 .controlSize(.small)
                         }
                     }
+                }
+                SettingsGroup(title: tr("Chatter", "Балачки", "Болтовня"),
+                              footer: tr("Hello when you sit down, welcome back after a break, lunch, goodbye after work and the odd joke. In a bubble over the Dock pet or a small card, never during a call.",
+                                         "Привітання, коли сідаєш за Mac, «з поверненням» після перерви, обід, прощання після роботи й часом жарт. У бульбашці над улюбленцем на Dock або на маленькій картці, ніколи під час дзвінка.",
+                                         "Приветствие, когда садишься за Mac, «с возвращением» после перерыва, обед, прощание после работы и иногда шутка. В пузыре над питомцем на Dock или на маленькой карточке, никогда во время звонка.")) {
+                    SettingsToggle(title: tr("Let the pet talk", "Хай улюбленець балакає", "Пусть питомец болтает"),
+                                   isOn: $store.settings.petChats)
+                    SettingsRow(title: tr("Out loud (this Mac only)", "Вголос (лише на цьому Mac)", "Вслух (только на этом Mac)"),
+                                divider: false) {
+                        HStack(spacing: 10) {
+                            Button(tr("Try", "Спробувати", "Попробовать")) { actions.previewChat() }
+                                .buttonStyle(PillButtonStyle(compact: true))
+                                .fixedSize()
+                            Toggle("", isOn: $store.settings.petChatsAloud)
+                                .labelsHidden()
+                                .toggleStyle(.switch)
+                                .controlSize(.small)
+                        }
+                    }
+                    .disabled(!store.settings.petChats)
                 }
             }
         }

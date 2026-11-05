@@ -34,7 +34,7 @@ It's a native macOS app: a few megabytes of Swift, no Electron, no accounts, no 
 ## ✨ Features
 
 ### 🧍 Stand-up reminders that respect your flow
-- Fires at **:55 of every working hour** by default (09:55 … 17:55 for a 9–18 day). Interval (30 min to 2 h), lead time, working hours, work days and a quiet lunch break are all yours to set.
+- Fires at **:55 of every working hour** by default (09:55 … 17:55 for a 9–18 day). Interval (30 min to 2 h), lead time, working hours, work days and a quiet lunch break are all yours to set. Or pick **Whenever the Mac is on** to get reminders all day, every day, while you're at it.
 - The reminder is a floating card in the top-right corner that **never steals keyboard focus**: *Start warm-up*, *Stood up*, *Snooze*, *Skip*.
 - A gentle second nudge after 3 minutes; the card retires on its own after 20.
 
@@ -56,6 +56,7 @@ Blob the gym buddy, Kitty the yoga master, Bear the powerlifter, Penguin the swi
 - Seven animated moods: it dozes outside work hours, waves when it's time, sweats through warm-ups, celebrates your wins and sulks (a little) when you skip.
 - **28 two-tone palettes** (body + belly) plus any custom colour. The whole app picks up your pet's colour.
 - **Walking pet:** tick it in Settings › Pet (each Mac decides for itself) and the pet strolls along the top of your Dock. Play with it: drag it around, toss it (it bounces off the screen edges and gets dizzy if you overdo it), double-click for a backflip, or stroke it with the cursor. Its eyes follow the cursor, it hops when it's time to stand up, and after bedtime it sleeps in its own little bed. It steps aside while a video or app is full screen.
+- **A chatty pet:** it says hello when you sit down, welcome back after a break, "enjoy your meal" at lunch and goodbye after work ("have a great weekend" before days off), plus the odd joke every couple of hours. In a bubble over the Dock pet or on a small corner card, out loud if you like (Ukrainian lines are read by Mykyta), and never during a call. Settings › Habits › Chatter.
 - Don't want a pet? Untick **Pet** for a clean SF Symbol and the same reminders.
 
 <details>
@@ -179,7 +180,7 @@ Sources/StandUpPal/
 
 ```bash
 swift build          # debug build
-scripts/test.sh      # 66 tests: scheduling, live ticks, flows, persistence, routines, languages, palettes, gear, sync, updates, programs, habits, voices, desktop pet
+scripts/test.sh      # 73 tests: scheduling, live ticks, flows, persistence, routines, languages, palettes, gear, sync, updates, programs, habits, voices, desktop pet, chatter
 ```
 
 Handy flags for the built binary:

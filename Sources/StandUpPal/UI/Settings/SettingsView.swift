@@ -170,6 +170,14 @@ struct GeneralSettings: View {
 
     private var reminders: some View {
         SettingsGroup(title: tr("Stand-up reminders", "Нагадування встати", "Напоминания встать"), footer: schedulePreview) {
+            SettingsRow(title: tr("When", "Коли", "Когда")) {
+                Picker("", selection: $store.settings.remindAlways) {
+                    Text(tr("In working hours", "У робочий час", "В рабочее время")).tag(false)
+                    Text(tr("Whenever the Mac is on", "Завжди, коли Mac увімкнений", "Всегда, когда Mac включён")).tag(true)
+                }
+                .labelsHidden()
+                .fixedSize()
+            }
             SettingsRow(title: tr("Remind me", "Нагадувати", "Напоминать")) {
                 Picker("", selection: $store.settings.intervalMinutes) {
                     ForEach([30, 45, 60, 90, 120], id: \.self) { Text(Clock.everyLabel($0)).tag($0) }
@@ -319,6 +327,10 @@ struct GeneralSettings: View {
         let shown = minutes.prefix(4).map { Clock.time(minute: $0) }.joined(separator: ", ")
         let more = minutes.count > 4 ? ", … \(Clock.time(minute: minutes.last!))" : ""
         let count = Words.breaks(minutes.count)
+        if store.settings.remindAlways {
+            return tr("Every day while you're at the Mac: \(shown)\(more).", "Щодня, поки ти за Mac: \(shown)\(more).",
+                      "Каждый день, пока ты за Mac: \(shown)\(more).")
+        }
         return tr("On work days: \(shown)\(more) (\(count) a day).", "У робочі дні: \(shown)\(more) — \(count) на день.",
                   "В рабочие дни: \(shown)\(more) — \(count) в день.")
     }

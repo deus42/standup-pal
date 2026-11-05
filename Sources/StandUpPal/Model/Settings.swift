@@ -202,6 +202,8 @@ struct AppSettings: Codable, Equatable {
     var lunchEnabled = false
     var lunchStartMinute = 13 * 60
     var lunchEndMinute = 14 * 60
+    /// Remind all day, every day, whenever the Mac is on and you're at it, not only in working hours.
+    var remindAlways = false
 
     // Smart behaviour
     var smartAway = true
@@ -234,6 +236,12 @@ struct AppSettings: Codable, Equatable {
     var weeklySummary = true
     var petWalks = false
 
+    // Chatter
+    /// The pet says hello, welcome back, lunch and goodbye, and now and then a joke.
+    var petChats = true
+    /// Out loud as well; each Mac decides, like the walking pet.
+    var petChatsAloud = true
+
     // Day rhythm
     var dayOutfits = true
     var bedtimeMinute = 20 * 60
@@ -250,11 +258,12 @@ struct AppSettings: Codable, Equatable {
 }
 
 extension AppSettings {
-    /// These settings with this Mac's own choices kept: the walking pet suits one desk and
-    /// not another, so it never syncs.
+    /// These settings with this Mac's own choices kept: the walking pet and a talking one
+    /// suit one desk and not another, so they never sync.
     func keepingLocalChoices(of local: AppSettings) -> AppSettings {
         var s = self
         s.petWalks = local.petWalks
+        s.petChatsAloud = local.petChatsAloud
         return s
     }
 }
@@ -277,6 +286,7 @@ extension AppSettings {
         lunchEnabled = c.value(.lunchEnabled, lunchEnabled)
         lunchStartMinute = c.value(.lunchStartMinute, lunchStartMinute)
         lunchEndMinute = c.value(.lunchEndMinute, lunchEndMinute)
+        remindAlways = c.value(.remindAlways, remindAlways)
         smartAway = c.value(.smartAway, smartAway)
         holdDuringCalls = c.value(.holdDuringCalls, holdDuringCalls)
         renudge = c.value(.renudge, renudge)
@@ -303,6 +313,8 @@ extension AppSettings {
         eyeBreakMinutes = c.value(.eyeBreakMinutes, eyeBreakMinutes)
         weeklySummary = c.value(.weeklySummary, weeklySummary)
         petWalks = c.value(.petWalks, petWalks)
+        petChats = c.value(.petChats, petChats)
+        petChatsAloud = c.value(.petChatsAloud, petChatsAloud)
         dayOutfits = c.value(.dayOutfits, dayOutfits)
         bedtimeMinute = c.value(.bedtimeMinute, bedtimeMinute)
         bedtimeNudge = c.value(.bedtimeNudge, bedtimeNudge)

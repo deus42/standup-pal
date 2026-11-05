@@ -16,6 +16,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private let bedtime = BedtimeController()
     private let weekly = WeeklyCardController()
     private let desktopPet = DesktopPetController()
+    private let chatCard = ChatCardController()
     private var settingsWindow: NSWindow?
     private var settingsHeight: CGFloat = 0
     private let settingsNavigation = SettingsNavigation()
@@ -58,6 +59,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             guard !CommandLine.arguments.contains("--snapshot") else { return }
             self?.bedtime.show(again: again)
         }
+        scheduler.onChat = { [weak self] line in self?.say(line) ?? false }
         store.$settings
             .map(\.petWalks)
             .removeDuplicates()
@@ -87,8 +89,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             }
             .store(in: &cancellables)
 
-        NSWorkspace.shared.notificationCenter.addObserver(
-            self, selector: #selector(systemDidWake), name: NSWorkspace.didWakeNotification, object: nil)
+        let workspace = NSWorkspace.shared.notificationCenter
+        workspace.addObserver(self, selector: #selector(systemDidWake), name: NSWorkspace.didWakeNotification, object: nil)
+        // Whoever turns up after the screen slept or locked was away: the pet says welcome back.
+        for name in [NSWorkspace.screensDidSleepNotification, NSWorkspace.willSleepNotification,
+                     NSWorkspace.sessionDidResignActiveNotification] {
+            workspace.addObserver(self, selector: #selector(screenRested), name: name, object: nil)
+        }
+        DistributedNotificationCenter.default().addObserver(
+            self, selector: #selector(screenRested), name: Notification.Name("com.apple.screenIsLocked"), object: nil)
 
         scheduler.start()
         CloudSync.shared.start()
@@ -97,6 +106,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
         if !store.runtime.hasOnboarded {
             store.runtime.hasOnboarded = true
+            // The welcome bubble already says hello.
+            store.runtime.chatHelloAt = Date()
             store.showWelcome = true
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { [weak self] in self?.showPopover() }
         }
@@ -112,6 +123,30 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         CloudSync.shared.refresh()
     }
 
+    @objc private func screenRested() {
+        scheduler.screenRested()
+    }
+
+    /// The pet speaks up: in a bubble over the Dock pet, or on a corner card when it isn't
+    /// walking, and out loud when that's on. False while another card or a full-screen
+    /// app is in the way, so the scheduler tries again later.
+    @discardableResult
+    private func say(_ line: ChatLine, preview: Bool = false) -> Bool {
+        guard !CommandLine.arguments.contains("--snapshot") else { return false }
+        let text = line.text()
+        if !desktopPet.say(text) {
+            if !preview {
+                guard eyeBreak.contentView == nil, bedtime.contentView == nil,
+                      let screen = NSScreen.main ?? NSScreen.screens.first,
+                      !DesktopPetController.fullScreenWindow(on: screen) else { return false }
+            }
+            chatCard.show(text, for: DockBubble.seconds(for: text))
+        }
+        store.remember(said: text)
+        if store.settings.petChatsAloud { Speaker.shared.say(text, clip: line.key) }
+        return true
+    }
+
     private func handleLaunchArguments() {
         let args = CommandLine.arguments
         if args.contains("--demo-reminder") {
@@ -122,6 +157,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         }
         if args.contains("--demo-warmup") {
             DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in self?.openWarmUp(nil) }
+        }
+        if args.contains("--demo-chat") {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in self?.actions.previewChat() }
         }
         if args.contains("--open-settings") {
             DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in self?.openSettings() }
@@ -147,6 +185,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         actions.showWeekly = { [weak self] in self?.openWeekly(WeeklySummary.weekStart(containing: Date())) }
         actions.previewEyeBreak = { [weak self] in self?.eyeBreak.show(credit: false) }
         actions.previewBedtime = { [weak self] in self?.bedtime.show(again: false, preview: true) }
+        actions.previewChat = { [weak self] in
+            let lines = PetChat.lines(for: .hello, at: Date(), settings: AppStore.shared.settings) + PetChat.jokes
+            if let line = lines.randomElement() { self?.say(line, preview: true) }
+        }
         actions.petTapped = { [weak self] in
             guard let self else { return }
             self.store.showWelcome = false
@@ -410,6 +452,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         menu.addItem(check(tr("Show countdown", "Показувати відлік", "Показывать отсчёт"), s.showCountdown, #selector(menuToggleCountdown)))
         menu.addItem(check(tr("Pet walks along the Dock", "Улюбленець гуляє над Dock", "Питомец гуляет над Dock"), s.petWalks,
                            #selector(menuToggleWalks)))
+        menu.addItem(check(tr("Pet says hello and jokes", "Улюбленець вітається й жартує", "Питомец здоровается и шутит"),
+                           s.petChats, #selector(menuToggleChats)))
         menu.addItem(.separator())
 
         let paused = scheduler.isPaused(now)
@@ -476,6 +520,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     @objc private func menuTogglePet() { store.settings.petEnabled.toggle() }
     @objc private func menuToggleCountdown() { store.settings.showCountdown.toggle() }
     @objc private func menuToggleWalks() { store.settings.petWalks.toggle() }
+    @objc private func menuToggleChats() { store.settings.petChats.toggle() }
     @objc private func menuResume() { scheduler.resume() }
     @objc private func menuQuit() { NSApp.terminate(nil) }
     @objc func menuOpenSettings() { openSettings() }
@@ -701,6 +746,17 @@ extension AppDelegate {
                 await wait(1.0)
                 shot(eyeBreak.contentView, "\(prefix)3b-eye-break")
                 eyeBreak.close()
+
+                chatCard.show(PetChat.helloMorning[1].text(), for: 30)
+                await wait(1.0)
+                shot(chatCard.contentView, "\(prefix)3f-chat-card")
+                chatCard.close()
+                let bubble = ImageRenderer(content: DockBubble(text: PetChat.jokes[6].text())
+                    .background(Color(nsColor: .windowBackgroundColor)))
+                bubble.scale = 2
+                if let tiff = bubble.nsImage?.tiffRepresentation, let rep = NSBitmapImageRep(data: tiff) {
+                    try? rep.representation(using: .png, properties: [:])?.write(to: directory.appendingPathComponent("\(prefix)3g-dock-bubble.png"))
+                }
 
                 for (letter, again) in [("d", false), ("e", true)] {
                     // Snapshot the first card at the end of its story, asleep in bed.
