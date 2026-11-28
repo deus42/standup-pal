@@ -2,6 +2,11 @@
 
 Personal project: a native macOS menu bar stand-up reminder with a fitness pet. This file holds project specifics for coding agents.
 
+## Vault Preload
+
+- Freshness gate: before each new task/session, same-task follow-up, or compaction/resume, ensure Vault hooks loaded current context or run `node /Users/deus/Projects/Vault-Tec/scripts/vault-preflight.mjs --lean --skip-local-agents` from this workspace and read the complete output; stop project changes if it fails. Apply the Vault OS `Mandatory Current Vault and Writeback` contract before handoff.
+- Preload `/Users/deus/Projects/Vault-Tec/00 Agent Memory.md` and `35 Context/Agent Operating System.md` (done automatically by preflight/hooks). Treat this file as the repo-specific specialization after Vault OS defaults.
+
 ## Commands
 
 - Build: `swift build`
