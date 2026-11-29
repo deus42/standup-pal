@@ -1354,7 +1354,7 @@ struct PetPainter {
     /// Booty's pyjamas from behind, butt flap included.
     private func drawPyjamaSeat(_ g: inout GraphicsContext, wiggle: Double) {
         let pj = pyjamaRGB
-        var cloth = g
+        let cloth = g
         cloth.fill(Path(CGRect(x: 10, y: 64, width: 80, height: 40)), with: .color(pj.color))
         for x in stride(from: 21.0, through: 80, by: 7) {
             cloth.fill(Path(CGRect(x: x, y: 64, width: 2.4, height: 40)), with: .color(.white.opacity(0.5)))

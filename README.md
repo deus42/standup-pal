@@ -194,6 +194,8 @@ Handy flags for the built binary:
 | `--snapshot <dir> --all-languages --showcase` | the same in all three languages, with a lived-in demo pet |
 | `--export-icon <png>` / `--export-lineup <png>` / `--export-gallery <png>` | render the app icon / the pet lineup / the full art sheet |
 
+`scripts/test.sh` is the standard test command, locally and in CI (`.github/workflows/ci.yml`). A bare `swift test` can fail on a Command Line Tools-only setup because the Swift Testing macro plugin isn't picked up on its own; the script passes it to the compiler for you.
+
 Toolchain note: in the macOS 27 SDK `@State` resolves to a macro whose plugin ships only with full Xcode, so views use `@ViewState` (a typealias to the same property wrapper) and build fine with just the Command Line Tools. `scripts/test.sh` similarly points the compiler at the Swift Testing macro plugin.
 
 To start over: `defaults delete com.deus.standuppal`.

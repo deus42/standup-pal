@@ -1,7 +1,7 @@
 import AppKit
 import CryptoKit
 import Foundation
-import Security
+@preconcurrency import Security
 
 /// What `build-app.sh --publish-update` writes to `iCloud Drive/StandUp Pal/Updates/latest.json`.
 struct UpdateManifest: Codable, Equatable {
