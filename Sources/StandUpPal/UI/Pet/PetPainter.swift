@@ -648,7 +648,8 @@ struct PetPainter {
         default: fill = bodyRGB.darker(0.22)
         }
         let wide = species == .frog
-        for (i, x) in (wide ? [31.0, 55.0] : [33.5, 54.5]).enumerated() {
+        let footXs: [Double] = wide ? [31.0, 55.0] : [33.5, 54.5]
+        for (i, x) in footXs.enumerated() {
             let foot = CGRect(x: x, y: 85.5 - (i == 0 ? p.footL : p.footR), width: wide ? 14 : 12, height: 8)
             g.fill(Path(ellipseIn: foot), with: .color(fill.color))
             g.stroke(Path(ellipseIn: foot), with: .color(species == .chick || species == .penguin ? beakRGB.darker(0.35).color : outline),
